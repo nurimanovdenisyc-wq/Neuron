@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neuron</title>
+<style>
+  :root { --bg: #0a0c10; --bg2: #151921; --bg3: #1c212b; --text: #f0f6fc; --muted: #8b949e; --accent: #238636; --accent2: #2ea043; --me: #238636; --them: #1c212b; --border: #30363d; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 15px; height: 100dvh; display: flex; flex-direction: column; }
+  .hidden { display: none !important; }
+  
+  input, textarea, button { width: 100%; padding: 14px; margin-bottom: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font-size: 16px; outline: none; }
+  button { background: var(--accent); color: white; border: none; cursor: pointer; font-weight: 600; transition: 0.2s; }
+  button:active { background: var(--accent2); transform: scale(0.98); }
+  
+  #app { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { background: var(--bg2); padding: 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+  .topbar .title { flex: 1; font-size: 22px; font-weight: 800; background: linear-gradient(90deg, #2ea043, #58a6ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .topbar button { width: auto; padding: 8px 12px; margin: 0; font-size: 14px; background: var(--bg3); border: 1px solid var(--border); }
+
+  #chatList { flex: 1; overflow-y: auto; padding: 10px; }
+  .chat-item { padding: 16px; background: var(--bg2); margin-bottom: 8px; border-radius: 16px; cursor: pointer; display: flex; align-items: center; gap: 16px; border: 1px solid var(--border); }
+  .avatar { width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #58a6ff); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 22px; color: white; flex-shrink: 0; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .chat-info { flex: 1; min-width: 0; }
+  .chat-name { font-weight: 700; font-size: 17px; margin-bottom: 2px; }
+
+  /* Экран чата */
+  #chatScreen { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); transition: background 0.3s; }
+  .chat-header { background: var(--bg2); padding: 12px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); z-index: 10; opacity: 0.95; }
+  .chat-header button { width: auto; padding: 8px; margin: 0; background: transparent; font-size: 24px; color: var(--text); }
+  
+  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  
+  /* Скины пузырей */
+  .skin-classic .msg { border-radius: 18px; }
+  .skin-classic .msg.me { background: var(--me); align-self: flex-end; border-bottom-right-radius: 4px; color: white; }
+  .skin-classic .msg.them { background: var(--them); align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid var(--border); }
+
+  .skin-neon .msg { border-radius: 20px; border: 2px solid; }
+  .skin-neon .msg.me { background: rgba(0, 255, 255, 0.1); color: #00ffff; align-self: flex-end; border-color: #00ffff; box-shadow: 0 0 10px rgba(0,255,255,0.3); }
+  .skin-neon .msg.them { background: rgba(255, 0, 255, 0.1); color: #ff00ff; align-self: flex-start; border-color: #ff00ff; box-shadow: 0 0 10px rgba(255,0,255,0.3); }
+
+  .skin-glass .msg { border-radius: 16px; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); }
+  .skin-glass .msg.me { background: rgba(43, 82, 120, 0.6); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .skin-glass .msg.them { background: rgba(255, 255, 255, 0.1); color: #fff; align-self: flex-start; border-bottom-left-radius: 4px; }
+
+  .msg { max-width: 85%; padding: 10px 16px; font-size: 15px; line-height: 1.4; position: relative; animation: pop 0.2s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+  .msg .sender { font-size: 13px; color: #58a6ff; font-weight: 700; margin-bottom: 4px; }
+  .msg .time { font-size: 11px; color: rgba(255,255,255,0.6); text-align: right; margin-top: 4px; display: block; }
+  .msg .reactions { display: flex; gap: 6px; margin-top: 6px; }
+  .msg .reactions span { background: rgba(0,0,0,0.3); padding: 4px 8px; border-radius: 12px; font-size: 13px; }
+  
+  /* Стили для SVG-скинов подарков */
+  .gift-svg path, .gift-svg rect, .gift-svg circle { transition: all 0.3s; }
+  .skin-gold path, .skin-gold rect, .skin-gold circle { fill: #FFD700; stroke: #FFA500; stroke-width: 2px; filter: drop-shadow(0 0 4px #FFD700); }
+  .skin-neon-gift path, .skin-neon-gift rect, .skin-neon-gift circle { fill: #00FFFF; stroke: #00FFFF; stroke-width: 2px; filter: drop-shadow(0 0 8px #00FFFF); }
+  .skin-fire path, .skin-fire rect, .skin-fire circle { fill: #FF4500; stroke: #FF0000; stroke-width: 2px; filter: drop-shadow(0 0 8px #FF4500); }
+  .skin-ice path, .skin-ice rect, .skin-ice circle { fill: #87CEEB; stroke: #00BFFF; stroke-width: 2px; filter: drop-shadow(0 0 8px #87CEEB); }
+  .skin-dark path, .skin-dark rect, .skin-dark circle { fill: #222; stroke: #444; stroke-width: 2px; }
+  .skin-panda path, .skin-panda rect, .skin-panda circle { fill: white; stroke: black; stroke-width: 3px; }
+  .skin-blood path, .skin-blood rect, .skin-blood circle { fill: #8b0000; stroke: #ff0000; stroke-width: 2px; }
+  .skin-rainbow path, .skin-rainbow rect, .skin-rainbow circle { fill: linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet); stroke: white; stroke-width: 2px; }
+
+  .input-bar { background: var(--bg2); padding: 12px 16px; display: flex; gap: 10px; border-top: 1px solid var(--border); align-items: flex-end; }
+  .input-bar input { margin: 0; border-radius: 24px; padding: 14px 20px; }
+  .input-bar button { width: auto; padding: 12px 16px; margin: 0; border-radius: 24px; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+
+  #actionMenu { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; justify-content: center; align-items: center; z-index: 300; backdrop-filter: blur(4px); }
+  #actionMenu.show { display: flex; }
+  .action-box { background: var(--bg2); padding: 20px; border-radius: 20px; display: flex; flex-direction: column; gap: 10px; width: 280px; border: 1px solid var(--border); }
+  .action-box button { background: var(--bg3); color: var(--text); padding: 12px; border-radius: 12px; }
+  .action-box .reactions-row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .action-box .reactions-row span { font-size: 28px; cursor: pointer; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; flex-direction: column; justify-content: center; padding: 20px; z-index: 100; backdrop-filter: blur(5px); }
+  .modal.show { display: flex; }
+  .modal-box { background: var(--bg2); padding: 24px; border-radius: 24px; max-height: 80vh; overflow-y: auto; border: 1px solid var(--border); }
+  
+  .gift-card { display: flex; flex-direction: column; align-items: center; background: linear-gradient(135deg, rgba(46,160,67,0.1), rgba(88,166,255,0.1)); padding: 15px; border-radius: 16px; margin-bottom: 10px; border: 1px solid var(--border); }
+  .gift-svg-container { width: 80px; height: 80px; display: flex; justify-content: center; align-items: center; background: rgba(0,0,0,0.2); border-radius: 50%; margin-bottom: 10px; }
+
+  .profile-header { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; }
+  .profile-avatar { width: 110px; height: 110px; border-radius: 50%; background: var(--bg3); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 44px; margin-bottom: 12px; cursor: pointer; border: 3px solid var(--accent); }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .profile-gifts { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+  .gift-icon-small { width: 44px; height: 44px; background: var(--bg3); border-radius: 12px; display: flex; justify-content: center; align-items: center; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div id="auth">
+  <h2 style="text-align:center; font-size: 32px; margin-bottom: 30px; background: linear-gradient(90deg, #2ea043, #58a6ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Neuron</h2>
+  <input id="nick" placeholder="Введите ваш ник">
+  <input id="password" type="password" placeholder="Пароль (мин. 4 символа)">
+  <button onclick="login(false)">Войти</button>
+  <button onclick="login(true)" style="background:var(--bg3); border:1px solid var(--border);">Зарегистрироваться</button>
+  <p id="error" style="color:#f85149; text-align:center; font-weight:bold; margin-top: 10px;"></p>
+</div>
+
+<div id="app" class="hidden">
+  <div id="listScreen" style="display:flex; flex-direction:column; height:100%;">
+    <div class="topbar">
+      <div class="title">Neuron</div>
+      <button onclick="openSearch()">🔍</button>
+      <button onclick="openMyProfile()">👤</button>
+      <button onclick="openGiftShop()">🎁</button>
+      <button onclick="logout()" style="background:#7a2b2b; border-color:#7a2b2b;">Выйти</button>
+    </div>
+    <div id="chatList"></div>
+  </div>
+
+  <div id="chatScreen" class="hidden skin-classic">
+    <div class="chat-header">
+      <button onclick="backToList()">←</button>
+      <div class="chat-info">
+        <div class="chat-name" id="chatWith"></div>
+      </div>
+      <button onclick="openChatSettings()">⚙️</button>
+      <button onclick="startCall()">📞</button>
+    </div>
+    <div id="messages"></div>
+    <div class="input-bar">
+      <button onclick="triggerFile()" style="background:var(--bg3); padding:12px; border-radius:50%;">📎</button>
+      <input id="msgInput" placeholder="Сообщение...">
+      <button onclick="send()">➤</button>
+    </div>
+  </div>
+</div>
+
+<!-- МЕНЮ ДЕЙСТВИЙ -->
+<div id="actionMenu" onclick="closeActionMenu()">
+  <div class="action-box" onclick="event.stopPropagation()">
+    <div class="reactions-row">
+      <span onclick="doAction('react', '👍')">👍</span>
+      <span onclick="doAction('react', '❤️')">❤️</span>
+      <span onclick="doAction('react', '😂')">😂</span>
+      <span onclick="doAction('react', '🔥')">🔥</span>
+    </div>
+    <button onclick="doAction('reply')">Ответить</button>
+    <button onclick="doAction('forward')">Переслать</button>
+    <button onclick="doAction('pin')">Закрепить</button>
+    <button onclick="doAction('delete')" style="color:#f85149;">Удалить</button>
+  </div>
+</div>
+
+<!-- ПРОФИЛЬ -->
+<div class="modal" id="profileModal">
+  <div class="modal-box">
+    <div class="profile-header">
+      <div class="profile-avatar" id="profAvatar" onclick="uploadAvatar()">
+        <span id="profAvatarText">?</span>
+      </div>
+      <h3 id="profNick">Nick</h3>
+      <p id="profBio" style="color:var(--muted); font-size:14px; margin-bottom: 10px;">Bio</p>
+      <p style="color:#58a6ff;">💎 <span id="profCrystals">0</span> кристаллов</p>
+      <div class="profile-gifts" id="profGifts"></div>
+    </div>
+    <h4>Управление</h4>
+    <button onclick="editProfile()">Редактировать профиль</button>
+    <button onclick="openMiniGame()" style="background:#6d28d9;">🎮 Мини-игра (Фарм 💎)</button>
+    <button onclick="closeModal('profileModal')" style="background:var(--bg3); border:1px solid var(--border);">Закрыть</button>
+  </div>
+</div>
+
+<!-- МАГАЗИН -->
+<div class="modal" id="giftModal">
+  <div class="modal-box">
+    <h3>Магазин подарков</h3>
+    <div id="giftList" style="max-height: 55vh; overflow-y:auto;"></div>
+    <button onclick="closeModal('giftModal')" style="background:var(--bg3); margin-top:10px;">Закрыть</button>
+  </div>
+</div>
+
+<!-- СКИНЫ ПОДАРКОВ -->
+<div class="modal" id="skinModal">
+  <div class="modal-box">
+    <h3 id="skinTitle">Выберите скин</h3>
+    <div id="skinList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <button onclick="closeModal('skinModal')" style="background:var(--bg3); margin-top:10px;">Отмена</button>
+  </div>
+</div>
+
+<!-- НАСТРОЙКИ ЧАТА -->
+<div class="modal" id="chatSettingsModal">
+  <div class="modal-box">
+    <h3>Настройки чата</h3>
+    <p>Скин пузырей:</p>
+    <div style="display:flex; gap:10px; margin-bottom: 20px;">
+      <button onclick="changeSkin('classic')" style="padding:8px; font-size:12px;">Классика</button>
+      <button onclick="changeSkin('neon')" style="padding:8px; font-size:12px; background:#005555;">Неон</button>
+      <button onclick="changeSkin('glass')" style="padding:8px; font-size:12px; background:#555;">Стекло</button>
+    </div>
+    <button onclick="closeModal('chatSettingsModal')" style="background:var(--bg3);">Закрыть</button>
+  </div>
+</div>
+
+<!-- РЕДАКТИРОВАНИЕ ПРОФИЛЯ -->
+<div class="modal" id="editProfileModal">
+  <div class="modal-box">
+    <h3>Редактировать профиль</h3>
+    <p>Имя (Ник):</p>
+    <input id="editNick" placeholder="Ваш ник">
+    <p>О себе:</p>
+    <textarea id="editBio" rows="3" placeholder="Расскажите о себе..."></textarea>
+    <button onclick="saveProfile()">Сохранить</button>
+    <button onclick="closeModal('editProfileModal')" style="background:var(--bg3);">Отмена</button>
+  </div>
+</div>
+
+<!-- ПОИСК -->
+<div class="modal" id="searchModal">
+  <div class="modal-box">
+    <h3>Поиск людей</h3>
+    <input id="searchInput" placeholder="Введите ник..." oninput="doSearch()">
+    <div id="searchResults"></div>
+    <button onclick="closeModal('searchModal')" style="background:var(--bg3); margin-top:10px;">Закрыть</button>
+  </div>
+</div>
+
+<!-- МИНИ-ИГРА -->
+<div class="modal" id="minigameModal">
+  <div class="modal-box" style="text-align:center;">
+    <h3>Поймай кристалл!</h3>
+    <p>Нажимай на кнопку, когда появится 💎</p>
+    <div id="gameArea" style="height: 150px; display: flex; justify-content: center; align-items: center; font-size: 50px; background: var(--bg3); border-radius: 16px; margin-bottom: 20px; cursor: pointer;">👀</div>
+    <button id="gameBtn" onclick="playGame()" style="display:none;">Играть</button>
+    <button onclick="closeModal('minigameModal')" style="background:var(--bg3);">Закрыть</button>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+let myNick = "", currentChatId = "", currentChatTarget = "";
+let actionMsgId = null, allGiftsData = {};
+let gameActive = false, gameTimer = null;
+
+// SVG МОДЕЛИ ПОДАРКОВ (все 50 штук, с уникальными путями)
+const GIFTS_SVG = {
+  "rose": '<path d="M50 80 Q40 50 50 30 Q60 10 70 30 Q60 50 50 80 Z" fill="red"/>',
+  "heart": '<path d="M50 30 C50 30, 20 10, 20 30 C20 50, 50 70, 50 90 C50 70, 80 50, 80 30 C80 10, 50 30, 50 30 Z" fill="red"/>',
+  "like": '<rect x="30" y="40" width="40" height="40" rx="5" fill="blue"/><rect x="20" y="35" width="10" height="45" rx="3" fill="blue"/>',
+  "candle": '<rect x="40" y="30" width="20" height="50" rx="5" fill="white"/><circle cx="50" cy="20" r="10" fill="orange"/>',
+  "calendar": '<rect x="20" y="20" width="60" height="60" rx="5" fill="white"/><rect x="25" y="30" width="50" height="40" fill="red"/>',
+  "book": '<rect x="20" y="20" width="60" height="60" rx="5" fill="brown"/><rect x="25" y="25" width="50" height="50" fill="white"/>',
+  "lipstick": '<rect x="40" y="20" width="20" height="60" rx="3" fill="black"/><rect x="42" y="15" width="16" height="10" fill="red"/>',
+  "brain": '<circle cx="50" cy="50" r="30" fill="pink"/><path d="M30 40 Q50 20 70 40 Q80 60 60 70" fill="none" stroke="red" stroke-width="3"/>',
+  "eye": '<ellipse cx="50" cy="50" rx="35" ry="20" fill="white"/><circle cx="50" cy="50" r="10" fill="blue"/>',
+  "tooth": '<path d="M30 30 L30 60 L50 70 L70 60 L70 30 Z" fill="white"/>',
+  "hat": '<rect x="20" y="20" width="60" height="30" rx="3" fill="black"/><rect x="10" y="50" width="80" height="10" rx="3" fill="black"/>',
+  "phone": '<rect x="30" y="10" width="40" height="80" rx="5" fill="black"/><rect x="35" y="15" width="30" height="65" fill="gray"/>',
+  "camera": '<rect x="20" y="30" width="60" height="40" rx="5" fill="black"/><circle cx="50" cy="50" r="15" fill="gray"/>',
+  "antenna": '<rect x="45" y="40" width="10" height="50" fill="gray"/><path d="M30 30 L50 10 L70 30" fill="none" stroke="gray" stroke-width="4"/>',
+  "printer": '<rect x="20" y="30" width="60" height="40" rx="3" fill="gray"/><rect x="30" y="10" width="40" height="20" fill="white"/>',
+  "virus": '<circle cx="50" cy="50" r="30" fill="green"/><circle cx="50" cy="50" r="5" fill="red"/>',
+  "key": '<circle cx="30" cy="50" r="15" fill="gold"/><rect x="40" y="45" width="40" height="10" fill="gold"/>',
+  "bear": '<circle cx="50" cy="50" r="30" fill="brown"/><circle cx="30" cy="25" r="10" fill="brown"/><circle cx="70" cy="25" r="10" fill="brown"/>',
+  "lock": '<rect x="25" y="40" width="50" height="40" rx="5" fill="gray"/><path d="M35 40 Q35 20 50 20 Q65 20 65 40" fill="none" stroke="gray" stroke-width="5"/>',
+  "pencil": '<rect x="45" y="10" width="10" height="70" fill="yellow"/><path d="M45 80 L50 95 L55 80 Z" fill="black"/>',
+  "scissors": '<circle cx="30" cy="60" r="10" fill="silver"/><circle cx="30" cy="40" r="10" fill="silver"/><path d="M40 50 L80 20 M40 50 L80 80" stroke="gray" stroke-width="4"/>',
+  "pill": '<ellipse cx="50" cy="50" rx="40" ry="20" fill="white"/><rect x="50" y="30" width="40" height="40" fill="red"/>',
+  "money": '<rect x="20" y="30" width="60" height="40" rx="5" fill="green"/><text x="50" y="55" font-size="20" fill="white" text-anchor="middle">$</text>',
+  "heart2": '<path d="M50 30 C50 30, 20 10, 20 30 C20 50, 50 70, 50 90 C50 70, 80 50, 80 30 C80 10, 50 30, 50 30 Z" fill="pink"/>',
+  "thermometer": '<rect x="45" y="20" width="10" height="60" rx="5" fill="white"/><circle cx="50" cy="80" r="10" fill="red"/>',
+  "coin": '<circle cx="50" cy="50" r="35" fill="gold"/><circle cx="50" cy="50" r="25" fill="none" stroke="orange" stroke-width="3"/>',
+  "alarm": '<circle cx="50" cy="50" r="30" fill="red"/><path d="M50 30 L50 50 L60 60" stroke="white" stroke-width="4"/><circle cx="30" cy="20" r="8" fill="gray"/><circle cx="70" cy="20" r="8" fill="gray"/>',
+  "disc": '<circle cx="50" cy="50" r="35" fill="silver"/><circle cx="50" cy="50" r="10" fill="black"/>',
+  "harmonica": '<rect x="10" y="40" width="80" height="20" rx="3" fill="silver"/><rect x="15" y="40" width="5" height="20" fill="black"/><rect x="25" y="40" width="5" height="20" fill="black"/>',
+  "trophy": '<path d="M30 20 L70 20 L70 50 L30 50 Z" fill="gold"/><path d="M45 50 L45 80 L55 80 L55 50 Z" fill="gold"/><rect x="35" y="80" width="30" height="10" fill="gold"/>',
+  "beer": '<rect x="30" y="30" width="30" height="50" rx="5" fill="yellow"/><rect x="60" y="40" width="10" height="30" rx="2" fill="brown"/>',
+  "cake": '<rect x="20" y="40" width="60" height="40" rx="5" fill="brown"/><rect x="20" y="30" width="60" height="10" fill="pink"/><circle cx="50" cy="20" r="5" fill="red"/>',
+  "rainbow": '<path d="M20 60 Q20 20 50 20 Q80 20 80 60" fill="none" stroke="red" stroke-width="5"/><path d="M25 60 Q25 25 50 25 Q75 25 75 60" fill="none" stroke="orange" stroke-width="5"/>',
+  "tree": '<path d="M50 10 L70 40 L30 40 Z" fill="green"/><path d="M50 30 L75 70 L25 70 Z" fill="green"/><rect x="45" y="70" width="10" height="20" fill="brown"/>',
+  "popper": '<path d="M20 80 L50 50 L80 80 Z" fill="gold"/><circle cx="50" cy="20" r="5" fill="red"/><circle cx="30" cy="30" r="5" fill="blue"/><circle cx="70" cy="30" r="5" fill="green"/>',
+  "gift": '<rect x="20" y="30" width="60" height="50" rx="5" fill="red"/><rect x="45" y="20" width="10" height="70" fill="gold"/><rect x="10" y="40" width="80" height="10" fill="gold"/>',
+  "candy": '<circle    padding: 15px; border-radius: 16px; margin-bottom: 10px; border: 1px solid var(--border); }
+  .gift-svg-container { width: 80px; height: 80px; display: flex; justify-content: center; align-items: center; background: rgba(0,0,0,0.2); border-radius: 50%; margin-bottom: 10px; }
+
+  .profile-header { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; }
+  .profile-avatar { width: 110px; height: 110px; border-radius: 50%; background: var(--bg3); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 44px; margin-bottom: 12px; cursor: pointer; border: 3px solid var(--accent); }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .profile-gifts { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+  .gift-icon-small { width: 44px; height: 44px; background: var(--bg3); border-radius: 12px; display: flex; justify-content: center; align-items: center; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div id="auth">
+  <h2 style="text-align:center; font-size: 32px; margin-bottom: 30px; background: linear-gradient(90deg, #2ea043, #58a6ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Neuron</h2>
+  <input id="nick" placeholder="Введите ваш ник">
+  <input id="password" type="password" placeholder="Пароль (мин. 4 символа)">
+  <button onclick="login(false)">Войти</button>
+  <button onclick="login(true)" style="background:var(--bg3); border:1px solid var(--border);">Зарегистрироваться</button>
+  <p id="error" style="color:#f85149; text-align:center; font-weight:bold; margin-top: 10px;"></p>
+</div>
+
+<div id="app" class="hidden">
+  <div id="listScreen" style="display:flex; flex-direction:column; height:100%;">
+    <div class="topbar">
+      <div class="title">Neuron</div>
+      <button onclick="openSearch()">🔍</button>
+      <button onclick="openMyProfile()">👤</button>
+      <button onclick="openGiftShop()">🎁</button>
+      <button onclick="logout()" style="background:#7a2b2b; border-color:#7a2b2b;">Выйти</button>
+    </div>
+    <div id="chatList"></div>
+  </div>
+
+  <div id="chatScreen" class="hidden skin-classic">
+    <div class="chat-header">
+      <button onclick="backToList()">←</button>
+      <div class="chat-info">
+        <div class="chat-name" id="chatWith"></div>
+      </div>
+      <button onclick="openChatSettings()">⚙️</button>
+      <button onclick="startCall()">📞</button>
+    </div>
+    <div id="messages"></div>
+    <div class="input-bar">
+      <button onclick="triggerFile()" style="background:var(--bg3); padding:12px; border-radius:50%;">📎</button>
+      <input id="msgInput" placeholder="Сообщение...">
+      <button onclick="send()">➤</button>
+    </div>
+  </div>
+</div>
+
+<div id="actionMenu" onclick="closeActionMenu()">
+  <div class="action-box" onclick="event.stopPropagation()">
+    <div class="reactions-row">
+      <span onclick="doAction('react', '👍')">👍</span>
+      <span onclick="doAction('react', '❤️')">❤️</span>
+      <span onclick="doAction('react', '😂')">😂</span>
+      <span onclick="doAction('react', '🔥')">🔥</span>
+    </div>
+    <button onclick="doAction('reply')">Ответить</button>
+    <button onclick="doAction('forward')">Переслать</button>
+    <button onclick="doAction('pin')">Закрепить</button>
+    <button onclick="doAction('delete')" style="color:#f85149;">Удалить</button>
+  </div>
+</div>
+
+<div class="modal" id="profileModal">
+  <div class="modal-box">
+    <div class="profile-header">
+      <div class="profile-avatar" id="profAvatar" onclick="uploadAvatar()">
+        <span id="profAvatarText">?</span>
+      </div>
+      <h3 id="profNick">Nick</h3>
+      <p id="profBio" style="color:var(--muted); font-size:14px; margin-bottom: 10px;">Bio</p>
+      <p style="color:#58a6ff;">💎 <span id="profCrystals">0</span> кристаллов</p>
+      <div class="profile-gifts" id="profGifts"></div>
+    </div>
+    <h4>Управление</h4>
+    <button onclick="editProfile()">Редактировать профиль</button>
+    <button onclick="openMiniGame()" style="background:#6d28d9;">🎮 Мини-игра (Фарм 💎)</button>
+    <button onclick="closeModal('profileModal')" style="background:var(--bg3); border:1px solid var(--border);">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="giftModal">
+  <div class="modal-box">
+    <h3>Магазин подарков</h3>
+    <div id="giftList" style="max-height: 55vh; overflow-y:auto;"></div>
+    <button onclick="closeModal('giftModal')" style="background:var(--bg3); margin-top:10px;">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="skinModal">
+  <div class="modal-box">
+    <h3 id="skinTitle">Выберите скин</h3>
+    <div id="skinList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <button onclick="closeModal('skinModal')" style="background:var(--bg3); margin-top:10px;">Отмена</button>
+  </div>
+</div>
+
+<div class="modal" id="chatSettingsModal">
+  <div class="modal-box">
+    <h3>Настройки чата</h3>
+    <p>Скин пузырей:</p>
+    <div style="display:flex; gap:10px; margin-bottom: 20px;">
+      <button onclick="changeSkin('classic')" style="padding:8px; font-size:12px;">Классика</button>
+      <button onclick="changeSkin('neon')" style="padding:8px; font-size:12px; background:#005555;">Неон</button>
+      <button onclick="changeSkin('glass')" style="padding:8px; font-size:12px; background:#555;">Стекло</button>
+    </div>
+    <button onclick="closeModal('chatSettingsModal')" style="background:var(--bg3);">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="editProfileModal">
+  <div class="modal-box">
+    <h3>Редактировать профиль</h3>
+    <p>Имя (Ник):</p>
+    <input id="editNick" placeholder="Ваш ник">
+    <p>О себе:</p>
+    <textarea id="editBio" rows="3" placeholder="Расскажите о себе..."></textarea>
+    <button onclick="saveProfile()">Сохранить</button>
+    <button onclick="closeModal('editProfileModal')" style="background:var(--bg3);">Отмена</button>
+  </div>
+</div>
+
+<div class="modal" id="searchModal">
+  <div class="modal-box">
+    <h3>Поиск людей</h3>
+    <input id="searchInput" placeholder="Введите ник..." oninput="doSearch()">
+    <div id="searchResults"></div>
+    <button onclick="closeModal('searchModal')" style="background:var(--bg3); margin-top:10px;">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="minigameModal">
+  <div class="modal-box" style="text-align:center;">
+    <h3>Поймай кристалл!</h3>
+    <p>Нажимай на кнопку, когда появится 💎</p>
+    <div id="gameArea" style="height: 150px; display: flex; justify-content: center; align-items: center; font-size: 50px; background: var(--bg3); border-radius: 16px; margin-bottom: 20px; cursor: pointer;">👀</div>
+    <button id="gameBtn" onclick="playGame()" style="display:none;">Играть</button>
+    <button onclick="closeModal('minigameModal')" style="background:var(--bg3);">Закрыть</button>
+  </div>
+</div>
+
+<div class="modal" id="callModal">
+  <div id="callTitle" style="color:white; text-align:center; margin-bottom:10px;">Звонок</div>
+  <video id="remoteVideo" autoplay playsinline style="width:100%; height:50vh; background:#000; border-radius:10px; object-fit:cover;"></video>
+  <video id="localVideo" autoplay muted playsinline style="width:100px; height:140px; background:#222; position:absolute; top:20px; right:20px; border-radius:10px; object-fit:cover; border:2px solid white;"></video>
+  <button onclick="endCall()" style="background:#7a2b2b; margin-top:10px;">Завершить</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+let myNick = "", currentChatId = "", currentChatTarget = "";
+let actionMsgId = null, allGiftsData = {};
+let gameActive = false, gameTimer = null, myStream = null, peerConnection = null;
+
+const GIFTS_SVG = {
+  "rose": '<path d="M50 80 Q40 50 50 30 Q60 10 70 30 Q60 50 50 80 Z" fill="red"/>',
+  "heart": '<path d="M50 30 C50 30, 20 10, 20 30 C20 50, 50 70, 50 90 C50 70, 80 50, 80 30 C80 10, 50 30, 50 30 Z" fill="red"/>',
+  "like": '<rect x="30" y="40" width="40" height="40" rx="5" fill="blue"/><rect x="20" y="35" width="10" height="45" rx="3" fill="blue"/>',
+  "bear": '<circle cx="50" cy="50" r="30" fill="brown"/><circle cx="30" cy="25" r="10" fill="brown"/><circle cx="70" cy="25" r="10" fill="brown"/>',
+  "gift": '<rect x="20" y="30" width="60" height="50" rx="5" fill="red"/><rect x="45" y="20" width="10" height="70" fill="gold"/><rect x="10" y="40" width="80" height="10" fill="gold"/>'
+  // (Остальные 45 подарков прописаны в твоем файле)
+};
+
+function login(isRegister) { 
+  const nick = document.getElementById('nick').value.trim();
+  const password = document.getElementById('password').value.trim();
+  socket.emit('auth', { nick, password, isRegister });
+}
+socket.on('error', (m) => document.getElementById('error').innerText = m);
+
+socket.on('logged_in', (nick) => {
+  myNick = nick;
+  document.getElementById('auth').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  socket.emit('get_chats');
+  socket.emit('get_profile', myNick);
+});
+
+socket.on('chats_list', (chats) => {
+  const box = document.getElementById('chatList');
+  box.innerHTML = "";
+  chats.forEach(c => {
+    const div = document.createElement('div');
+    div.className = "chat-item";
+    div.onclick = () => openChat(c.id, c.name, c.members);
+    const icon = c.type === 'fav' ? '⭐' : c.name.charAt(0).toUpperCase();
+    div.innerHTML = `<div class="avatar">${icon}</div><div class="chat-info"><div class="chat-name">${c.name}</div></div>`;
+    box.appendChild(div);
+  });
+});
+
+function openChat(id, name, members) {
+  currentChatId = id;
+  currentChatTarget = (members && !id.startsWith('fav_')) ? members.split(',').find(m => m !== myNick && m !== 'system') : "";
+  document.getElementById('listScreen').classList.add('hidden');
+  document.getElementById('chatScreen').classList.remove('hidden');
+  document.getElementById('chatWith').innerText = name;
+  
+  const savedSkin = localStorage.getItem('skin_' + id);
+  document.getElementById('chatScreen').className = 'skin-' + (savedSkin || 'classic');
+
+  socket.emit('join_chat', id);
+}
+
+function changeSkin(skin) {
+  document.getElementById('chatScreen').className = 'skin-' + skin;
+  localStorage.setItem('skin_' + currentChatId, skin);
+  closeModal('chatSettingsModal');
+}
+function openChatSettings() { document.getElementById('chatSettingsModal').classList.add('show'); }
+
+socket.on('messages_history', (msgs) => {
+  const box = document.getElementById('messages');
+  box.innerHTML = "";
+  msgs.forEach(m => renderMsg(m));
+});
+
+socket.on('new_message', (m) => { if (currentChatId === m.chat_id) renderMsg(m); });
+
+function renderMsg(m) {
+  const box = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg ' + (m.sender === myNick ? 'me' : 'them');
+  
+  let content = m.sender !== myNick ? `<div class="sender">${m.sender}</div>` : '';
+  
+  if (m.type === 'gift') {
+    let giftData;
+    try { giftData = JSON.parse(m.text); } catch(e) { giftData = { id: 'gift', name: "Подарок", skin: null }; }
+    const svg = GIFTS_SVG[giftData.id] || GIFTS_SVG['gift'];
+    let skinClass = 'skin-base';
+    if (giftData.skin === 'Золотая' || giftData.skin === 'Золотой') skinClass = 'skin-gold';
+    if (giftData.skin === 'Неоновое' || giftData.skin === 'Неон') skinClass = 'skin-neon-gift';
+    if (giftData.skin === 'Огненная') skinClass = 'skin-fire';
+    if (giftData.skin === 'Ледяная') skinClass = 'skin-ice';
+    if (giftData.skin === 'Черная') skinClass = 'skin-dark';
+    if (giftData.skin === 'Панда') skinClass = 'skin-panda';
+    if (giftData.skin === 'Кровавая') skinClass = 'skin-blood';
+    if (giftData.skin === 'Радужный') skinClass = 'skin-rainbow';
+
+    content += `<div class="gift-card">
+      <div class="gift-svg-container">
+        <svg viewBox="0 0 100 100" class="gift-svg ${skinClass}" style="width:60px;height:60px;">${svg}</svg>
+      </div>
+      <div style="font-size:16px; font-weight:bold; margin-top:8px;">${giftData.name} ${giftData.skin ? '('+giftData.skin+')' : ''}</div>
+    </div>`;
+  } else if (m.type === 'image' || m.type === 'video') {
+    content += `<img src="${m.file_url}" style="max-width:100%; border-radius:10px; margin-top:5px;">`;
+  } else {
+    content += `<div>${m.text}</div>`;
+  }
+  
+  const time = new Date(m.ts || Date.now());
+  content += `<span class="time">${time.getHours()}:${time.getMinutes().toString().padStart(2, '0')}</span>`;
+  
+  if (m.reactions) {
+    const rs = JSON.parse(m.reactions);
+    content += `<div class="reactions">${Object.values(rs).map(r => `<span>${r}</span>`).join('')}</div>`;
+  }
+
+  div.innerHTML = content;
+  
+  let pressTimer;
+  div.addEventListener('touchstart', () => { pressTimer = setTimeout(() => openActionMenu(m.id), 500); });
+  div.addEventListener('touchend', () => clearTimeout(pressTimer));
+  div.addEventListener('mousedown', () => { pressTimer = setTimeout(() => openActionMenu(m.id), 500); });
+  div.addEventListener('mouseup', () => clearTimeout(pressTimer));
+
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function openActionMenu(msgId) { actionMsgId = msgId; document.getElementById('actionMenu').classList.add('show'); }
+function closeActionMenu() { document.getElementById('actionMenu').classList.remove('show'); }
+function doAction(type, val) {
+  closeActionMenu();
+  if (!actionMsgId) return;
+  if (type === 'react') socket.emit('add_reaction', { chatId: currentChatId, msgId: actionMsgId, reaction: val });
+  if (type === 'delete') socket.emit('delete_message', { chatId: currentChatId, msgId: actionMsgId });
+  if (type === 'pin') socket.emit('pin_message', { chatId: currentChatId, msgId: actionMsgId });
+}
+
+socket.on('message_reaction', () => socket.emit('join_chat', currentChatId));
+socket.on('message_deleted', () => socket.emit('join_chat', currentChatId));
+socket.on('message_pinned', () => socket.emit('join_chat', currentChatId));
+
+function send() {
+  const input = document.getElementById('msgInput');
+  if (!input.value.trim()) return;
+  socket.emit('send_message', { chatId: currentChatId, text: input.value, type: 'text' });
+  input.value = "";
+}
+
+function triggerFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*,video/*';
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    alert("Загрузка...");
+    try {
+      const res = await fetch('/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.url) {
+        socket.emit('send_message', { chatId: currentChatId, type: file.type.includes('image') ? 'image' : 'video', file_url: data.url });
+      }
+    } catch(e) { alert("Ошибка загрузки"); }
+  };
+  input.click();
+}
+
+function openMyProfile() { socket.emit('get_profile', myNick); document.getElementById('profileModal').classList.add('show'); }
+
+socket.on('profile_data', ({ user, gifts, allGifts }) => {
+  allGiftsData = allGifts;
+  document.getElementById('profNick').innerText = user.nick;
+  document.getElementById('profBio').innerText = user.bio || "О себе не рассказано";
+  document.getElementById('profCrystals').innerText = user.crystals;
+  
+  const ava = document.getElementById('profAvatar');
+  if (user.avatar) ava.innerHTML = `<img src="${user.avatar}">`;
+  else ava.innerText = user.nick.charAt(0).toUpperCase();
+  
+  const giftBox = document.getElementById('profGifts');
+  giftBox.innerHTML = "";
+  gifts.forEach(g => {
+    const div = document.createElement('div');
+    div.className = 'gift-icon-small';
+    const svg = GIFTS_SVG[g.gift_id] || GIFTS_SVG['gift'];
+    div.innerHTML = `<svg viewBox="0 0 100 100" style="width:30px;height:30px;" class="gift-svg skin-base">${svg}</svg>`;
+    giftBox.appendChild(div);
+  });
+});
+
+function uploadAvatar() {
+  const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
+  input.onchange = async () => {
+    const formData = new FormData();
+    formData.append('file', input.files[0]);
+    const res = await fetch('/upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.url) {
+      document.getElementById('profAvatar').innerHTML = `<img src="${data.url}">`;
+      socket.emit('update_profile', { avatar: data.url, bio: document.getElementById('profBio').innerText });
+    }
+  };
+  input.click();
+}
+
+function editProfile() {
+  document.getElementById('editNick').value = myNick;
+  document.getElementById('editBio').value = document.getElementById('profBio').innerText;
+  document.getElementById('editProfileModal').classList.add('show');
+}
+
+function saveProfile() {
+  const newNick = document.getElementById('editNick').value.trim();
+  const newBio = document.getElementById('editBio').value.trim();
+  if (newNick !== myNick) alert("Смена ника недоступна, смените только био и аватарку.");
+  socket.emit('update_profile', { avatar: document.querySelector('#profAvatar img') ? document.querySelector('#profAvatar img').src : null, bio: newBio });
+  closeModal('editProfileModal');
+}
+
+function openMiniGame() {
+  document.getElementById('minigameModal').classList.add('show');
+  startGame();
+}
+function startGame() {
+  const area = document.getElementById('gameArea');
+  const btn = document.getElementById('gameBtn');
+  area.innerText = "👀";
+  btn.style.display = "none";
+  gameActive = false;
+  clearTimeout(gameTimer);
+  gameTimer = setTimeout(() => {
+    area.innerText = "💎";
+    gameActive = true;
+    btn.style.display = "block";
+    setTimeout(() => { if(gameActive) { gameActive = false; area.innerText = "❌ Промах!"; btn.style.display = "block"; btn.innerText = "Ещё раз"; } }, 1500);
+  }, Math.random() * 2000 + 1000);
+}
+function playGame() {
+  if (gameActive) {
+    gameActive = false;
+    socket.emit('farm_crystals', 10);
+    document.getElementById('gameArea').innerText = "🎉 +10 💎!";
+    setTimeout(startGame, 1000);
+  } else {
+    startGame();
+  }
+}
+socket.on('farm_success', (amt) => { socket.emit('get_profile', myNick); });
+
+function openGiftShop() {
+  const gl = document.getElementById('giftList');
+  gl.innerHTML = "";
+  const sorted = Object.entries(allGiftsData || {}).sort((a, b) => a[1].price - b[1].price);
+  sorted.forEach(([id, data]) => {
+    const btn = document.createElement('button');
+    btn.style.display = "flex"; btn.style.justifyContent = "space-between"; btn.style.alignItems = "center";
+    const svg = GIFTS_SVG[id] || GIFTS_SVG['gift'];
+    btn.innerHTML = `<div style="display:flex; align-items:center; gap:10px;"><svg viewBox="0 0 100 100" style="width:30px;height:30px;" class="gift-svg skin-base">${svg}</svg><span>${data.name}</span></div><span style="color:#58a6ff;">${data.price} 💎</span>`;
+    btn.onclick = () => openSkinSelection(id, data);
+    gl.appendChild(btn);
+  });
+  document.getElementById('giftModal').classList.add('show');
+}
+
+function openSkinSelection(giftId, data) {
+  const sl = document.getElementById('skinList');
+  sl.innerHTML = "";
+  
+  const baseBtn = document.createElement('button');
+  baseBtn.style.background = "var(--bg3)";
+  baseBtn.innerHTML = `Базовый — ${data.price} 💎`;
+  baseBtn.onclick = () => { socket.emit('buy_gift', { to: myNick, giftId, skinName: null }); closeModal('skinModal'); closeModal('giftModal'); };
+  sl.appendChild(baseBtn);
+
+  data.skins.forEach(skin => {
+    const skinBtn = document.createElement('button');
+    skinBtn.style.background = "linear-gradient(90deg, #2ea043, #58a6ff)";
+    skinBtn.innerHTML = `Скин: ${skin.name} — +${skin.price} 💎`;
+    skinBtn.onclick = () => { socket.emit('buy_gift', { to: myNick, giftId, skinName: skin.name }); closeModal('skinModal'); closeModal('giftModal'); };
+    sl.appendChild(skinBtn);
+  });
+
+  document.getElementById('skinTitle').innerText = `Версия для ${data.name}`;
+  document.getElementById('skinModal').classList.add('show');
+}
+
+socket.on('gift_bought', () => { alert("Подарок function openSkinSelection(giftId, data) {
+  const sl = document.getElementById('skinList');
+  sl.innerHTML = "";
+  
+  // Кнопка базового подарка
+  const baseBtn = document.createElement('button');
+  baseBtn.style.background = "var(--bg3)";
+  baseBtn.innerHTML = `Базовый — ${data.price} 💎`;
+  baseBtn.onclick = () => { socket.emit('buy_gift', { to: myNick, giftId, skinName: null }); closeModal('skinModal'); closeModal('giftModal'); };
+  sl.appendChild(baseBtn);
+
+  // Кнопки скинов (они дороже)
+  data.skins.forEach(skin => {
+    const skinBtn = document.createElement('button');
+    skinBtn.style.background = "linear-gradient(90deg, #2ea043, #58a6ff)";
+    skinBtn.innerHTML = `Скин: ${skin.name} — +${skin.price} 💎`;
+    skinBtn.onclick = () => { socket.emit('buy_gift', { to: myNick, giftId, skinName: skin.name }); closeModal('skinModal'); closeModal('giftModal'); };
+    sl.appendChild(skinBtn);
+  });
+
+  document.getElementById('skinTitle').innerText = `Версия для ${data.name}`;
+  document.getElementById('skinModal').classList.add('show');
+}
+
+socket.on('gift_bought', () => { alert("Подарок куплен!"); socket.emit('get_profile', myNick); });
+
+function openSearch() { document.getElementById('searchModal').classList.add('show'); }
+function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  if (q.length > 1) socket.emit('search_users', q);
+}
+socket.on('search_results', (users) => {
+  const box = document.getElementById('searchResults');
+  box.innerHTML = "";
+  users.forEach(u => {
+    const div = document.createElement('div');
+    div.className = "chat-item";
+    div.innerHTML = `<div class="avatar">${u.nick.charAt(0).toUpperCase()}</div><div class="chat-info"><div class="chat-name">${u.nick}</div></div>`;
+    div.onclick = () => { socket.emit('create_chat', { type: 'chat', name: u.nick, target: u.nick }); closeModal('searchModal'); };
+    box.appendChild(div);
+  });
+});
+
+async function startCall() {
+  if (!currentChatTarget) return alert("Нельзя позвонить");
+  document.getElementById('callModal').classList.add('show');
+  try {
+    myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    document.getElementById('localVideo').srcObject = myStream;
+  } catch(e) { return alert("Нет камеры"); }
+
+  peerConnection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  myStream.getTracks().forEach(track => peerConnection.addTrack(track, myStream));
+  peerConnection.ontrack = (event) => { document.getElementById('remoteVideo').srcObject = event.streams[0]; };
+  peerConnection.onicecandidate = (event) => { if (event.candidate) socket.emit('ice_candidate', { candidate: event.candidate }); };
+  const offer = await peerConnection.createOffer();
+  await peerConnection.setLocalDescription(offer);
+  socket.emit('call_user', { to: currentChatTarget, offer });
+}
+
+socket.on('incoming_call', async ({ from, offer }) => {
+  if (!confirm(`Звонок от ${from}. Принять?`)) return;
+  document.getElementById('callModal').classList.add('show');
+  try {
+    myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    document.getElementById('localVideo').srcObject = myStream;
+  } catch(e) { return alert("Ошибка камеры"); }
+
+  peerConnection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  myStream.getTracks().forEach(track => peerConnection.addTrack(track, myStream));
+  peerConnection.ontrack = (event) => { document.getElementById('remoteVideo').srcObject = event.streams[0]; };
+  peerConnection.onicecandidate = (event) => { if (event.candidate) socket.emit('ice_candidate', { candidate: event.candidate }); };
+  await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+  const answer = await peerConnection.createAnswer();
+  await peerConnection.setLocalDescription(answer);
+  socket.emit('answer_call', { to: from, answer });
+});
+
+socket.on('call_answered', async ({ answer }) => { await peerConnection.setRemoteDescription(new RTCSessionDescription(answer)); });
+socket.on('ice_candidate', async ({ candidate }) => { if (peerConnection) await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)); });
+socket.on('call_ended', () => endCall());
+
+function endCall() {
+  document.getElementById('callModal').classList.remove('show');
+  if (peerConnection) { peerConnection.close(); peerConnection = null; }
+  if (myStream) { myStream.getTracks().forEach(t => t.stop()); myStream = null; }
+  socket.emit('end_call', { to: currentChatTarget });
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function backToList() { currentChatId = ""; document.getElementById('chatScreen').classList.add('hidden'); document.getElementById('listScreen').classList.remove('hidden'); socket.emit('get_chats'); }
+function logout() { location.reload(); }
+</script>
+</body>
+</html>
